@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Doodle Block Game</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h2>Doodle Block Editor</h2>
+
+  <div class="toolbox">
+    <button class="tool-btn" onclick="tool='goal'" title="Meta"><img src="images/build/win.png" alt="Goal"></button>
+    <button class="tool-btn" onclick="tool='spawn'" title="Spawn"><img src="images/icon/player/normal/player_idle.png" alt="Spawn"></button>
+    <button class="tool-btn" onclick="tool='checkpoint'" title="Checkpoint"><img src="images/icon/build/checkpoint_disable.png" alt="Checkpoint"></button>
+    <button class="tool-btn" onclick="tool='block'" title="Bloque"><img src="images/build/block.png" alt="Bloque"></button>
+    <button class="tool-btn" onclick="tool='erase'" title="Borrar"><img src="images/icon/build/bomb_eraser.png" alt="Borrar"></button>
+    <button class="tool-btn" onclick="tool='battery'" title="Batería"><img src="images/build/baterie.png" alt="Batería"></button>
+    <button class="tool-btn" onclick="tool='trap'" title="Trampa"><img src="images/build/hey_put_a_sadly_face.png" alt="Trampa"></button>
+    <button class="tool-btn" onclick="tool='switch'" title="Switch"><img src="images/icon/build/encender.png" alt="Switch"></button>
+    <button class="tool-btn" onclick="tool='toggle_block_on'" title="Bloque ON"><img src="images/icon/build/ghost_on.png" alt="Bloque ON"></button>
+    <button class="tool-btn" onclick="tool='toggle_block_off'" title="Bloque OFF"><img src="images/icon/build/ghost_off.png" alt="Bloque OFF"></button>
+    <button class="tool-btn" onclick="tool='enemy_brick'" title="Ladrillo"><img src="images/enemy/xses_and_yses/xses/xses_brick.png" alt="Ladrillo"></button>
+    <button class="tool-btn" onclick="tool='enemy_slime'" title="Slime"><img src="images/icon/enemy/xses_and_yses/xses/xses_slime.png" alt="Slime"></button>
+    <button class="tool-btn" onclick="tool='enemy_clay'" title="Plastilina"><img src="images/icon/enemy/xses_and_yses/xses/xses_clay.png" alt="Plastilina"></button>
+    <button class="tool-btn" onclick="tool='enemy_paper'" title="Papel"><img src="images/icon/enemy/xses_and_yses/xses/xses_paper.png" alt="Papel"></button>
+    <button class="tool-btn" onclick="tool='enemy_chaser'" title="Coward"><img src="images/enemy/coward_tipes/coward.png" alt="Coward"></button>
+    <button class="tool-btn" onclick="tool='enemy_v_brick'" title="Ladrillo ↕"><img src="images/icon/enemy/xses_and_yses/yses/yses_brick.png" alt="Ladrillo ↕"></button>
+    <button class="tool-btn" onclick="tool='enemy_v_slime'" title="Slime ↕"><img src="images/icon/enemy/xses_and_yses/yses/yses_slime.png" alt="Slime ↕"></button>
+    <button class="tool-btn" onclick="tool='enemy_v_clay'" title="Plastilina ↕"><img src="images/icon/enemy/xses_and_yses/yses/yses_clay.png" alt="Plastilina ↕"></button>
+    <button class="tool-btn" onclick="tool='enemy_v_paper'" title="Papel ↕"><img src="images/icon/enemy/xses_and_yses/yses/yses_paper.png" alt="Papel ↕"></button>
+  </div>
+
+  <p><b>E</b> editar | <b>P</b> pausa | <b>WASD</b> mover | <b>Q</b> parry</p>
+  <canvas id="game" width="640" height="360"></canvas>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const SIZE = 50;
+
+    let toggleBlocks = [];
+    let switches = [];
+
+    // MAPA
+    // 0 vacío
+    // 1 bloque
+    // 2 trampa
+    // 3 meta
+    // 4 spawn jugador
+    // 5 batería
+    // 6 spawn enemigo
+
+    const images = {};
+
+    function loadImage(name, src) {
+      const img = new Image();
+      img.src = src;
+      img.onerror = () => {
+        console.error("❌ Imagen no cargó:", name, src);
+      };
+      images[name] = img;
+    }
+
+    const STEP_HEIGHT = 10;
+    const HEAD_TOLERANCE = 6; // píxeles permisivos (ajústalo)
+
+    function tryStepUp(nx, ny) {
+      // prueba subir poco a poco
+      for(let step = 1; step <= STEP_HEIGHT; step++) {
+        if(!playerHitsBlock(nx, player.y - step)) {
+          player.y -= step;
+          player.x = nx;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 🧍 PLAYER
+    loadImage("player_idle", "images/player/normal/player_idle.png");
+    loadImage("player_run", "images/player/normal/player_run_awaw_run_waw_run_run_run_ruuuuuuuun_.png");
+    loadImage("player_jump", "images/player/normal/player jump.png");
+    loadImage("player_parry", "images/player/normal/player parry.png");
+    loadImage("player_kill_1", "images/player/special/kill/player kill 1.png");
+    loadImage("player_kill_2", "images/player/special/kill/player kill 2.png");
+    loadImage("player_kill_3", "images/player/special/kill/player kill 3.png");
+    loadImage("player_kill_4", "images/player/special/kill/player kill 4.png");
+    loadImage("player_kill_5", "images/player/special/kill/player kill 5.png");
+    loadImage("player_battery", "images/player/special/powers/batery.png");
+
+    // 🌍 WORLD
+    loadImage("block", "images/build/block.png");
+    loadImage("trap", "images/build/hey_put_a_sadly_face.png");
+    loadImage("goal", "images/build/win.png");
+    loadImage("battery", "images//build/baterie.png");
+
+    loadImage("toggle_on", "images/icon/build/ghost_on.png");
+    loadImage("toggle_off", "images/icon/build/ghost_off.png");
+
+    loadImage("switch_on", "images/icon/build/encender.png");
+    loadImage("switch_off", "images/build/apagador.png"); // si no existe, usa la misma
+
+    loadImage("checkpoint_active", "images/icon/build/checkpoint_disable.png");
+    loadImage("checkpoint_inactive", "images/icon/build/checkpoint_sable_or_disdisable_or_idk.png");
+
+    // 👾 ENEMIES (horizontal)
+    loadImage("brick", "images/enemy/xses_and_yses/xses/xses_brick.png");
+    loadImage("slime", "images/icon/enemy/xses_and_yses/xses/xses_slime.png");
+    loadImage("clay", "images/icon/enemy/xses_and_yses/xses/xses_clay.png");
+    loadImage("paper", "images/icon/enemy/xses_and_yses/xses/xses_paper.png");
+
+    // 👾 ENEMIES (vertical)
+    loadImage("v_brick", "images/icon/enemy/xses_and_yses/yses/yses_brick.png");
+    loadImage("v_slime", "images/icon/enemy/xses_and_yses/yses/yses_slime.png");
+    loadImage("v_clay", "images/icon/enemy/xses_and_yses/yses/yses_clay.png");
+    loadImage("v_paper", "images/icon/enemy/xses_and_yses/yses/yses_paper.png");
+
+    // 👹 CHASER (Coward)
+    loadImage("chaser_idle", "images/enemy/coward_tipes/coward.png");
+    loadImage("chaser_chase_1", "images/enemy/coward_tipes/coward_chase_1.png");
+    loadImage("chaser_chase_2", "images/enemy/coward_tipes/coward_chase_2.png");
+    loadImage("chaser_fear_1", "images/enemy/coward_tipes/coward_fear_1.png");
+    loadImage("chaser_fear_2", "images/enemy/coward_tipes/coward_fear_2.png");
+
+    let tool = "block";
+    let paused = false;
+    let editMode = false;
+
+    let map = Array.from({length:11},()=>Array(20).fill(0));
+    // 0 vacío, 1 bloque, 2 trampa, 3 meta, 4 spawn, 6 checkpoint
+    
+    let currentSpawn = { x: 0, y: 0 }; // spawn actual del jugador
+    let checkpoints = []; // lista de checkpoints
+
+function findPlayerSpawn(){
+  return currentSpawn;
+}
+
+    function drawImage(name, x, y, w, h) {
+      const img = images[name];
+      if(img && img.complete && img.naturalWidth !== 0) {
+        ctx.drawImage(img, x, y, w, h);
+        return;
+      }
+
+      // placeholder si la imagen no está disponible (evita enemigos invisibles)
+      ctx.fillStyle = "#c84";
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "#000";
+      ctx.font = "12px sans-serif";
+      const label = (name && name[0]) ? name[0].toUpperCase() : "?";
+      ctx.fillText(label, x + 6, y + 14);
+    }
+
+    function snapToGridIfClose(obj, size = SIZE, maxOffset = 31) {
+      const targetX = Math.round(obj.x / size) * size;
+      const targetY = Math.round(obj.y / size) * size;
+
+      if(Math.abs(obj.x - targetX) <= maxOffset) {
+        obj.x = targetX;
+      }
+
+      if(Math.abs(obj.y - targetY) <= maxOffset) {
+        obj.y = targetY;
+      }
+    }
+
+    const player = {
+      x: 100,
+      y: 100,
+      w: SIZE,
+      h: SIZE,
+      vx: 0,
+      vy: 0,
+      state: "idle",
+      power: null,
+      powerTime: 0,
+      parry: false,
+      parryTime: 0,
+      onGround: true,
+      facing: 1, // 1 = derecha, -1 = izquierda
+      isDead: false,
+      deathTime: 0
+    };
+
+    function drawPlayer() {
+      let spriteKey = "player_idle";
+
+      if(player.isDead) {
+        // calcular frame de muerte (5 frames total)
+        const frameProgress = 1 - (player.deathTime / 60); // 0 a 1
+        const killFrame = Math.floor(frameProgress * 5) + 1; // 1 a 5
+        spriteKey = "player_kill_" + Math.min(killFrame, 5);
+      } else if(player.power === "battery") {
+        spriteKey = "player_battery";
+      } else if(player.parry) {
+        spriteKey = "player_parry";
+      } else if(!player.onGround) {
+        spriteKey = "player_jump";
+      } else if(player.vx !== 0) {
+        spriteKey = "player_run";
+      } else {
+        spriteKey = "player_idle";
+      }
+
+      const img = images[spriteKey];
+      if(img && img.complete) {
+        ctx.save();
+        if(player.facing === -1) {
+          // voltear horizontalmente: trasladar al borde derecho del sprite y escalar -1 en X
+          ctx.translate(player.x + player.w, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(img, 0, player.y, player.w, player.h);
+        } else {
+          ctx.drawImage(img, player.x, player.y, player.w, player.h);
+        }
+        ctx.restore();
+      }
+    }
+
+    let enemies = [];
+
+    const SPEED = 2, GRAVITY = 0.6, JUMP = -10, MAX_FALL = 8;
+    const keys = {};
+
+    document.addEventListener("keydown", e => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+
+      if(k === "p") paused = !paused;
+      if(k === "e") {
+        editMode = !editMode;
+        paused = editMode;
+      }
+      if(k === "q" && !player.onGround) {
+        player.parry = true;
+        player.parryTime = 8;
+      }
+    });
+
+    document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+    canvas.addEventListener("click", e => {
+      if(!editMode) return;
+
+      const r = canvas.getBoundingClientRect();
+      const x = Math.floor((e.clientX - r.left) / SIZE);
+      const y = Math.floor((e.clientY - r.top) / SIZE);
+
+      if(tool === "switch") {
+        switches.push({
+          x: x*SIZE,
+          y: y*SIZE,
+          w: SIZE,
+          h: SIZE,
+          on: false
+        });
+      }
+
+      if(tool === "erase") {
+        // 🗺️ mapa
+        map[y][x] = 0;
+
+        // 👾 enemigos: eliminar por tile de spawn (para poder borrarlos sin matarlos)
+        enemies = enemies.filter(e =>
+          !(e.spawnX === x*SIZE && e.spawnY === y*SIZE)
+        );
+
+        // ⬛ bloques ON / OFF
+        toggleBlocks = toggleBlocks.filter(b =>
+          !(b.x === x*SIZE && b.y === y*SIZE)
+        );
+
+        // 🔘 interruptores
+        switches = switches.filter(sw =>
+          !(sw.x === x*SIZE && sw.y === y*SIZE)
+        );
+
+        // 🏁 checkpoints
+        checkpoints = checkpoints.filter(cp =>
+          !(cp.x === x*SIZE && cp.y === y*SIZE)
+        );
+        map[y][x] = 0;
+      }
+
+     if(tool === "enemy_chaser") {
+  enemies.push({
+    x: x*SIZE,
+    y: y*SIZE,
+    spawnX: x*SIZE,
+    spawnY: y*SIZE,
+    w: SIZE,
+    h: SIZE,
+    vx: 0,
+    vy: 0,
+    type: "chaser",
+    state: "idle",
+    animFrame: 0,
+    animTime: 0
+  });
+}
+
+
+      if(tool === "block") map[y][x] = 1;
+      if(tool === "trap") {
+        enemies.push({
+          x: x*SIZE,
+          y: y*SIZE,
+          w: SIZE,
+          h: SIZE,
+          vx: 0,
+          vy: 0,
+          dir: "none",
+          type: "trap",
+          solid: true
+        });
+      }
+
+      if(tool === "goal") {
+        enemies.push({
+          x: x*SIZE,
+          y: y*SIZE,
+          w: SIZE,
+          h: SIZE,
+          vx: 0,
+          vy: 0,
+          dir: "none",
+          type: "goal",
+          solid: false
+        });
+      }
+
+      if(tool === "spawn") {
+        currentSpawn = {x:x*SIZE, y:y*SIZE};
+        resetPlayer();
+      }
+      if(tool === "checkpoint") {
+        checkpoints.push({
+          x: x*SIZE,
+          y: y*SIZE,
+          w: SIZE,
+          h: SIZE,
+          active: false
+        });
+        map[y][x] = 6;
+      }
+      if(tool === "battery") {
+        map[y][x] = 5;
+      }
+      if(tool === "toggle_block_off") {
+        toggleBlocks.push({
+          x: x*SIZE,
+          y: y*SIZE,
+          w: SIZE,
+          h: SIZE,
+          active: false
+        });
+      }
+      if(tool === "toggle_block_on") {
+        toggleBlocks.push({
+          x: x*SIZE,
+          y: y*SIZE,
+          w: SIZE,
+          h: SIZE,
+          active: true
+        });
+      }
+
+      if(tool.startsWith("enemy") && tool !== "enemy_chaser") {
+        enemies.push({
+          x: x*SIZE,
+          y: y*SIZE,
+          spawnX: x*SIZE,
+          spawnY: y*SIZE,
+          w: 32, h: 32,
+          vx: 1,
+          vy: 1,
+          dir: tool.includes("v_") ? "v" : "h",
+          type: tool.replace("enemy_","").replace("_","")
+        });
+      }
+    });
+
+    function tryParrySwitch() {
+      if(!player.parry) return;
+
+      switches.forEach(sw => {
+        const hitbox = {
+          x: sw.x - 6,
+          y: sw.y - 6,
+          w: sw.w + 12,
+          h: sw.h + 12
+        };
+
+        if(overlap(player, hitbox)) {
+          sw.on = !sw.on;
+
+          // 🔁 invierte TODOS los toggle blocks
+          toggleBlocks.forEach(b => {
+            b.active = sw.on;
+          });
+
+          player.parry = false; // consume el parry
+        }
+      });
+    }
+    let time = 20
+function resetPlayer(){
+  const sp = findPlayerSpawn();
+  player.x = sp.x;
+  player.y = sp.y;
+  player.vx = player.vy = 0;
+  player.isDead = false;
+  player.deathTime = 0;
+}
+
+function killPlayer() {
+  player.isDead = true;
+  player.deathTime = 60; // 60 frames de animación de muerte
+  player.vx = 0;
+  player.vy = 0;
+
+  // 👹 resetear coward a su posición de spawn
+  enemies.forEach(e => {
+    if(e.type === "chaser") {
+      e.x = e.spawnX;
+      e.y = e.spawnY;
+      e.vx = 0;
+      e.vy = 0;
+      e.state = "idle";
+      e.animFrame = 0;
+      e.animTime = 0;
+    }
+  });
+}
+
+    function overlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function playerHitsBlock(nx, ny) {
+      const test = {
+        x: nx,
+        y: ny,
+        w: player.w,
+        h: player.h - HEAD_TOLERANCE // 🔑 margen arriba
+      };
+
+      // 🧱 bloques del mapa
+      const x0 = Math.floor(test.x / SIZE);
+      const y0 = Math.floor(test.y / SIZE);
+      const x1 = Math.floor((test.x + test.w - 1) / SIZE);
+      const y1 = Math.floor((test.y + test.h - 1) / SIZE);
+
+      for(let y = y0; y <= y1; y++) {
+        for(let x = x0; x <= x1; x++) {
+          if(map[y]?.[x] === 1) {
+            return true;
+          }
+        }
+      }
+
+      // 🔁 BLOQUES ON/OFF
+      for(const b of toggleBlocks) {
+        if(b.active) {
+          const looseBlock = {
+            x: b.x,
+            y: b.y,
+            w: b.w,
+            h: b.h - HEAD_TOLERANCE // 🔑 también tolerante
+          };
+
+          if(overlap(test, looseBlock)) {
+            return true;
+          }
+        }
+      }
+
+      return false;
+    }
+
+    function playerTouchesTile(tileId) {
+      const x0 = Math.floor(player.x / SIZE);
+      const y0 = Math.floor(player.y / SIZE);
+      const x1 = Math.floor((player.x + player.w - 1) / SIZE);
+      const y1 = Math.floor((player.y + player.h - 1) / SIZE);
+
+      for(let y = y0; y <= y1; y++) {
+        for(let x = x0; x <= x1; x++) {
+          if(map[y]?.[x] === tileId) return true;
+        }
+      }
+      return false;
+    }
+
+    function getTileAtPlayer() {
+      const cx = player.x + player.w / 2;
+      const cy = player.y + player.h / 2;
+      const tx = Math.floor(cx / SIZE);
+      const ty = Math.floor(cy / SIZE);
+      return map[ty]?.[tx] ?? 0;
+    }
+
+    function enemyHitsBlock(nx, ny, w = 32, h = 32) {
+      const x0 = Math.floor(nx / SIZE);
+      const y0 = Math.floor(ny / SIZE);
+      const x1 = Math.floor((nx + w - 1) / SIZE);
+      const y1 = Math.floor((ny + h - 1) / SIZE);
+
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (map[y]?.[x] === 1) return true;
+        }
+      }
+      return false;
+    }
+
+    const tile = getTileAtPlayer();
+
+    // ☠️ TRAMPA
+    if(tile === 2) {
+      if(player.power !== "battery") {
+        killPlayer();
+      }
+    }
+
+    // 🏁 META
+    if(tile === 3) {
+      paused = true;
+      alert("🏁 ¡Nivel completado!");
+    }
+
+    // ☠️ TRAMPAS
+    if(playerTouchesTile(2)) {
+      killPlayer();
+    }
+
+    // 🏁 META
+    if(playerTouchesTile(3)) {
+      paused = true;
+      alert("🏁 ¡Nivel completado!");
+    }
+
+    function createToggleBlock(x, y) {
+      return {
+        x,
+        y,
+        w: SIZE,
+        h: SIZE,
+        active: false // false = traspasable, true = sólido
+      };
+    }
+
+    function parrySwitch(sw, blocks) {
+      sw.on = !sw.on; // 🔄 cambia estado
+
+      // 🔁 TODOS los bloques invierten su estado
+      blocks.forEach(b => {
+        b.active = !b.active;
+      });
+    }
+
+    function blockCollision(player, block) {
+      if (!block.active) return; // apagado = atraviesa
+
+      if (checkCollision(player, block)) {
+        // colisión normal
+        resolveCollision(player, block);
+      }
+    }
+
+    function drawToggleBlock(b) {
+      ctx.fillStyle = b.active ? "#444" : "rgba(100,100,100,0.3)";
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+
+    function drawSwitch(sw) {
+      ctx.fillStyle = sw.on ? "lime" : "red";
+      ctx.fillRect(sw.x, sw.y, sw.w, sw.h);
+    }
+
+    function updateEnemies() {
+      enemies = enemies.filter(e => {
+
+        // movimiento horizontal
+        if(e.dir === "h") {
+          let nx = e.x + e.vx;
+          if(enemyHitsBlock(nx, e.y, e.w, e.h)) {
+            e.vx *= -1;
+          } else {
+            e.x = nx;
+          }
+        }
+
+        // movimiento vertical
+        if(e.dir === "v") {
+          let ny = e.y + e.vy;
+          if(enemyHitsBlock(e.x, ny, e.w, e.h)) {
+            e.vy *= -1;
+          } else {
+            e.y = ny;
+          }
+        }
+
+        if(e.type === "chaser") {
+          const dx = player.x - e.x;
+          const dy = player.y - e.y;
+          const dist = Math.hypot(dx, dy) || 1;
+
+          const speed = 1;
+          const visionRange = 200; // rango de visión circular
+
+          // 😱 solo persigue si está dentro del rango de visión
+          if(dist < visionRange) {
+            // dentro del rango de visión
+            const dir = (player.power === "battery") ? -1 : 1;
+
+            e.vx = (dx / dist) * speed * dir;
+            e.vy = (dy / dist) * speed * dir;
+
+            let nx = e.x + e.vx;
+            let ny = e.y + e.vy;
+
+            if(!enemyHitsBlock(nx, e.y, e.w, e.h)) e.x = nx;
+            if(!enemyHitsBlock(e.x, ny, e.w, e.h)) e.y = ny;
+          } else {
+            // fuera del rango: quieto
+            e.vx = 0;
+            e.vy = 0;
+          }
+
+          // Actualizar estado del enemigo
+          if(player.power === "battery" && dist < visionRange) {
+            e.state = "fear";
+          } else if(dist < visionRange) {
+            e.state = "chase";
+          } else {
+            e.state = "idle";
+          }
+
+          // Actualizar animación
+          e.animTime++;
+          if(e.state === "chase" && e.animTime % 10 === 0) {
+            e.animFrame = (e.animFrame + 1) % 2;
+          } else if(e.state === "fear" && e.animTime % 10 === 0) {
+            e.animFrame = (e.animFrame + 1) % 2;
+          } else if(e.state === "idle") {
+            e.animFrame = 0;
+          }
+        }
+
+        // colisión con jugador
+        if(overlap(player, e)) {
+          const stomp = player.vy > 0 && player.y + player.h - 4 < e.y;
+          const parryHit = player.parry;
+          if(player.power === "battery") {
+            return false; // cualquier enemigo muere
+          }
+          // trampa
+          if(e.type === "trap") {
+            if(player.power !== "battery") {
+              killPlayer();
+            }
+            return true;
+          }
+
+          // meta
+          if(e.type === "goal") {
+            alert("🏁 GANASTE");
+            resetPlayer();
+            return true;
+          }
+
+          // enemigos normales
+          if(
+            (stomp && (e.type==="slime" || e.type==="paper")) ||
+            (parryHit && (e.type==="clay" || e.type==="paper"))
+          ) {
+            player.vy = -8;
+            return false; // enemigo muere
+          }
+
+          // daño normal
+          if(player.power !== "battery") {
+            killPlayer();
+          }
+        }
+
+        return true; // enemigo sigue vivo
+      });
+    }
+
+    function update() {
+      if(paused) return;
+
+      // 💀 MUERTE
+      if(player.isDead) {
+        player.deathTime--;
+        if(player.deathTime <= 0) {
+          resetPlayer();
+        }
+        return; // no actualizar nada más mientras está muerto
+      }
+
+      // 🔋 batería
+      if(playerTouchesTile(5)) {
+        player.power = "battery";
+        player.powerTime = 300;
+
+        const tx = Math.floor((player.x + player.w / 2) / SIZE);
+        const ty = Math.floor((player.y + player.h / 2) / SIZE);
+        map[ty][tx] = 0;
+      }
+
+      // 🏁 CHECKPOINTS
+      checkpoints.forEach(cp => {
+        if(overlap(player, cp)) {
+          cp.active = true;
+          currentSpawn = {x: cp.x, y: cp.y};
+        }
+      });
+
+      player.vx = 0;
+      if(keys.a) player.vx = -SPEED;
+      if(keys.d) player.vx = SPEED;
+      // registrar la dirección (no cambiar si está quieto)
+      if(player.vx < 0) player.facing = -1;
+      else if(player.vx > 0) player.facing = 1;
+      if(keys.w && player.onGround) {
+        player.vy = JUMP;
+        player.onGround = false;
+        if(player.powerTime > 0) {
+          player.powerTime--;
+          if(player.powerTime === 0) {
+            player.power = null;
+          }
+        }
+      }
+
+      player.vy += GRAVITY;
+      if(player.vy > MAX_FALL) player.vy = MAX_FALL;
+
+      // X
+      let nx = player.x + player.vx;
+
+      if(!playerHitsBlock(nx, player.y)) {
+        player.x = nx;
+      } else {
+        // 🪜 intento de escalón tipo Minecraft
+        tryStepUp(nx, player.y);
+      }
+
+      // Y
+      let ny = player.y + player.vy;
+      if(!playerHitsBlock(player.x, ny)) {
+        player.y = ny;
+        player.onGround = false;
+      } else {
+        if(player.vy > 0) player.onGround = true;
+        player.vy = 0;
+      }
+
+      if(player.parry && --player.parryTime <= 0)
+        player.parry = false;
+      tryParrySwitch();
+
+      updateEnemies();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 🗺️ MAPA / TILES
+      for(let y = 0; y < map.length; y++) {
+        for(let x = 0; x < map[y].length; x++) {
+          const px = x * SIZE;
+          const py = y * SIZE;
+
+          if(map[y][x] === 1) {
+            drawImage("block", px, py, SIZE, SIZE);
+          }
+
+          if(map[y][x] === 3) {
+            drawImage("goal", px, py, SIZE, SIZE);
+          }
+
+          if(map[y][x] === 5) {
+            drawImage("battery", px, py, SIZE, SIZE);
+          }
+
+          if(map[y][x] === 6) {
+            // dibujar checkpoint
+            const cp = checkpoints.find(c => c.x === px && c.y === py);
+            drawImage(
+              cp && cp.active ? "checkpoint_active" : "checkpoint_inactive",
+              px, py, SIZE, SIZE
+            );
+          }
+        }
+      }
+
+      // ⬛ BLOQUES ON / OFF
+      toggleBlocks.forEach(b => {
+        drawImage(
+          b.active ? "toggle_on" : "toggle_off",
+          b.x, b.y, b.w, b.h
+        );
+      });
+
+      // 🔘 INTERRUPTORES
+      switches.forEach(sw => {
+        drawImage(
+          sw.on ? "switch_on" : "switch_off",
+          sw.x, sw.y, sw.w, sw.h
+        );
+      });
+
+      // 👾 ENEMIGOS
+      enemies.forEach(e => {
+        let sprite = e.type;
+
+        // enemigos verticales
+        if(e.dir === "v") {
+          sprite = "v_" + e.type;
+        }
+
+        // Chaser con animaciones
+        if(e.type === "chaser") {
+          if(e.state === "chase") {
+            sprite = "chaser_chase_" + (e.animFrame + 1);
+          } else if(e.state === "fear") {
+            sprite = "chaser_fear_" + (e.animFrame + 1);
+          } else {
+            sprite = "chaser_idle";
+          }
+        }
+
+        drawImage(sprite, e.x, e.y, SIZE, SIZE);
+      });
+
+      // 🧍 PLAYER
+      drawPlayer();
+
+      // ✨ EFECTOS
+      if(player.power === "battery") {
+        ctx.strokeStyle = "yellow";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(player.x - 4, player.y - 4, 40, 40);
+      }
+
+      if(player.parry) {
+        ctx.strokeStyle = "cyan";
+        ctx.strokeRect(player.x - 4, player.y - 4, 40, 40);
+      }
+
+      // ⏸️ PAUSA
+      if(paused) {
+        ctx.fillStyle = "rgba(0,0,0,.5)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#fff";
+        ctx.font = "28px sans-serif";
+        ctx.fillText(editMode ? "MODO EDICIÓN" : "PAUSA", 200, 180);
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
